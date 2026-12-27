@@ -4,6 +4,8 @@ A medicine tracker in English and Bangla: dose schedule, reminders, stock and re
 
 It is plain HTML, CSS and JavaScript. There is no build step and no server.
 
+Made by **S M Sadman Al Siam**, Department of CSE, Daffodil International University.
+
 ## Run it
 
 ```bash
