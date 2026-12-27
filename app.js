@@ -198,6 +198,28 @@ const NAMES={capsule:['seclo','losectil','omeprazole','esomeprazole','sergel','c
 function guessType(name){const x=name.toLowerCase().trim();for(const[k,re]of WORDS)if(re.test(x))return k;const w=x.split(/[\s,(]+/)[0];for(const k in NAMES)if(NAMES[k].includes(w))return k;return'tablet'}
 const guessColor=name=>{let h=0;for(const ch of name.toLowerCase().trim())h=(h*31+ch.codePointAt(0))>>>0;return name.trim()?h%5:0};
 const samePhoto=f=>{const x=f.name.trim().toLowerCase();return x&&meds().find(m=>m.id!==f.id&&m.name.trim().toLowerCase()===x&&okImg(m.img))};
+/* ---------- name suggestions: the person's own medicines first, then the built-in list ---------- */
+let sug=[],sugAt=-1;
+function find(q){
+  let x=q.trim().toLowerCase().replace(/\s+/g,' ');if([...x].length<2)return[];
+  if(/[\u0980-\u09ff]/.test(x)){const w=x.split(' '),k=Object.keys(BN_NAMES).find(k=>k===w[0])||(w.length===1&&Object.keys(BN_NAMES).find(k=>k.startsWith(w[0])));if(k)x=[BN_NAMES[k],...w.slice(1).map(v=>({'সিরাপ':'syrup','ট্যাবলেট':'tablet','ক্যাপসুল':'capsule','ড্রপ':'drops'}[v]||v))].join(' ')}
+  const own=[],seen=new Set();for(const m of meds()){const k=m.name.toLowerCase()+'|'+m.type;if(m.id===form.id||seen.has(k))continue;seen.add(k);own.push({name:m.name,type:m.type,generic:m.generic,color:m.color,img:m.img,strengths:m.strength?[m.strength]:[],own:true})}
+  const all=[...own,...CATALOG.filter(c=>!seen.has(c.name.toLowerCase()+'|'+c.type))],W=x.split(' ');
+  const score=c=>{const nm=c.name.toLowerCase(),full=`${nm} ${c.type} ${c.generic.toLowerCase()}`.split(/[\s+/()]+/);
+    if(!W.every(w=>nm.startsWith(w)||full.some(v=>v.startsWith(w))))return 9;return(nm===x?0:nm.startsWith(x)?1:nm.split(/[\s-]/).some(v=>v.startsWith(W[0]))?2:3)-(c.own?.5:0)};
+  return all.map((c,i)=>[score(c),i,c]).filter(a=>a[0]<9).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).slice(0,8).map(a=>a[2])}
+const sugMed=c=>({name:c.name,type:c.type,color:c.color??guessColor(c.name),img:c.img||''});
+function drawSug(){const ul=$('#m-sug'),i=$('#m-name');if(!ul)return;ul.hidden=!sug.length;i.setAttribute('aria-expanded',!!sug.length);
+  ul.innerHTML=sug.map((c,k)=>`<li role="option" id="sg-${k}" aria-selected="${k===sugAt}" data-a="pickmed" data-v="${k}"><span class="thumb sg">${picture(sugMed(c),60,true)}</span><span class="grow"><strong>${esc(c.name)}</strong><span class="m s">${esc([t(c.type),c.generic].filter(Boolean).join(' · '))}</span>${c.own?`<span class="s taken">${te('sugOwn')}</span>`:''}</span></li>`).join('');
+  sugAt>=0?i.setAttribute('aria-activedescendant','sg-'+sugAt):i.removeAttribute('aria-activedescendant');$('#sg-'+sugAt)?.scrollIntoView({block:'nearest'});
+  $('#m-sugn').textContent=sug.length?t('sugN',{n:sug.length}):''}
+function closeSug(){sug=[];sugAt=-1;drawSug()}
+function pickMed(c){const f=form;f.name=c.name;f.type=c.type;f.typeSet=true;f.color=c.color??guessColor(c.name);f.generic=c.generic;f.opts=c.strengths;f.picked={name:c.name,generic:c.generic};
+  if(!f.img||f.reused){f.img=c.img||samePhoto(f)?.img||'';f.reused=!!f.img}
+  sug=[];sugAt=-1;draw();clearErr();$('#m-strength').focus()}
+function unpick(){const f=form,p=f.picked;if(!p||f.name===p.name)return;   // name edited after picking: drop what the pick filled in
+  if(f.generic===p.generic){f.generic='';$('#m-generic').value=''}f.typeSet=false;f.opts=[];f.picked=null;$('#m-opts').innerHTML=''}
+const optsHtml=f=>(f.opts||[]).length?`<span class="m s">${te('packSizes')}</span><span class="seg">${f.opts.map(o=>`<button type="button" data-a="mstr" data-v="${esc(o)}" aria-pressed="${f.strength===o}">${esc(o)}</button>`).join('')}</span>`:'';
 function autoPicture(){const f=form;
   if(!f.typeSet)f.type=guessType(f.name);if(!f.colorSet)f.color=guessColor(f.name);
   if(!f.img||f.reused){const o=samePhoto(f);f.img=o?o.img:'';f.reused=!!o;if(o&&!f.typeSet)f.type=o.type}
@@ -338,9 +360,9 @@ const SH={
  recode(){return form.code?wrap(t('codeT'),`<p>${te('codeB')}</p><p class="code">${esc(form.code)}</p>`,`<button type="button" class="b" data-a="copycode">${te('copyCode')}</button><button type="button" class="o" data-a="close">${te('savedIt')}</button>`):wrap(t('newCode'),`<p>${te('newCodeB')}</p>`+inp('rc-pw','pw','','type="password" autocomplete="current-password"'),`<button class="b" data-a="recodeok">${te('newCode')}</button>`)},
  confirm(v){const[k,id]=v.split(':'),m=med(id),p=k==='person'&&person(id),c={arch:['archT','archB','archive'],del:['delT','delB','del'],person:['rmPerson','rmPersonB','remove'],erase:['erase','eraseB','erase'],logout:['logoutT','logoutB','logout']}[k];return wrap(t(c[0],{m:m?.name,n:p?.name}),`<p>${te(c[1])}</p>`,`<button type="button" class="b" style="${k==='arch'||k==='logout'?'':'background:#bb2f40;color:#fff'}" data-a="yes" data-v="${v}">${te(c[2])}</button><button type="button" class="o" data-a="close">${te('cancel')}</button>`)},
  med(){const f=form,sc=f.sched,num='type="number" inputmode="decimal" min="0" step="any"';
-  return wrap(t(f.id?'editMed':'add'),`<p class="note">${te('rx')}</p><fieldset><legend>${te('f_what')}</legend><div class="nm">${inp('m-name','name',f.name,'maxlength="80" autocomplete="off"')}<div class="row" id="m-pic">${picForm(f)}</div></div>
+  return wrap(t(f.id?'editMed':'add'),`<p class="note">${te('rx')}</p><fieldset><legend>${te('f_what')}</legend><div class="nm"><div class="ac">${inp('m-name','name',f.name,'maxlength="80" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="m-sug"')}<ul id="m-sug" role="listbox" aria-label="${te('name')}" hidden></ul><span id="m-sugn" class="vh" role="status"></span></div><div class="row" id="m-pic">${picForm(f)}</div></div>
   <div class="f">${te('type')}${seg('mt',['tablet','capsule','syrup','injection','drops','cream','inhaler','other'].map(k=>[k,t(k)]),f.type)}</div>
-  <div class="grid half" style="gap:16px">${inp('m-strength','strength',f.strength,'maxlength="40"')}<label class="f"><span>${te('dose')} (<span id="m-unit">${te('u_'+f.type)}</span>)</span><input id="m-dose" ${num} value="${esc(f.dose)}"><span class="err" id="er-m-dose"></span></label></div>${inp('m-generic','generic',f.generic,'maxlength="80" autocomplete="off"')}
+  <div class="grid half" style="gap:16px">${inp('m-strength','strength',f.strength,'maxlength="40"')}<label class="f"><span>${te('dose')} (<span id="m-unit">${te('u_'+f.type)}</span>)</span><input id="m-dose" ${num} value="${esc(f.dose)}"><span class="err" id="er-m-dose"></span></label></div><div class="opts" id="m-opts">${optsHtml(f)}</div>${inp('m-generic','generic',f.generic,'maxlength="80" autocomplete="off"')}
   <div class="f">${te('look')}<div class="row sw wrap">${COL.map((c,i)=>`<button type="button" data-a="mc" data-v="${i}" aria-label="${te('look')} ${n(i+1)}" aria-pressed="${f.color===i}" style="${f.color===i?'box-shadow:0 0 0 3px var(--link)':''}">${pill({type:f.type,color:i},34)}</button>`).join('')}</div></div>
   <input type="file" id="m-file" accept="image/*" hidden></fieldset>
   <fieldset><legend>${te('f_when')}</legend><div class="f">${te('freq')}${seg('mf',['once','twice','thrice','four','every','days','custom'].map(k=>[k,t(k)]),f.freq)}</div>
@@ -354,7 +376,14 @@ const SH={
 const costTx=m=>{const q=parseFloat(form.rq);return m.price&&q>0?te('refCost',{c:'৳'+n(+(m.price*q).toFixed(2)),n:unit(m,q)}):''};
 function open(name,arg,f){sheet={name,arg};form=f||{};bell(null);draw();if(!dlg.open)dlg.showModal();dlg.scrollTop=0}
 function draw(){const y=dlg.scrollTop,a=document.activeElement,[aa,av]=[a?.dataset?.a,a?.dataset?.v],id=a?.id,h=SH[sheet.name](sheet.arg);if(!h)return shut();dlg.innerHTML=h;dlg.setAttribute('aria-labelledby','dt');dlg.scrollTop=y;(id&&dlg.querySelector('#'+CSS.escape(id))||aa&&[...dlg.querySelectorAll(`[data-a="${aa}"]`)].find(b=>b.dataset.v===av))?.focus({preventScroll:true})}
-function shut(){sheet=form=null;if(dlg.open)dlg.close();dlg.innerHTML=''}
+dlg.addEventListener('mousedown',e=>{if(e.target.closest('#m-sug'))e.preventDefault()});   // keep focus in the box while tapping a suggestion
+dlg.addEventListener('focusout',e=>{if(e.target.id==='m-name'&&sug.length)closeSug()});
+dlg.addEventListener('cancel',e=>{if(sug.length){e.preventDefault();closeSug()}});
+dlg.addEventListener('keydown',e=>{if(e.target.id!=='m-name'||!sug.length||e.isComposing)return;const k=e.key;
+  if(k==='ArrowDown'||k==='ArrowUp'){e.preventDefault();sugAt=k==='ArrowDown'?(sugAt+1)%sug.length:(sugAt<=0?sug.length:sugAt)-1;drawSug()}
+  else if(k==='Enter'){e.preventDefault();sugAt>=0?pickMed(sug[sugAt]):closeSug()}
+  else if(k==='Escape'){e.preventDefault();e.stopPropagation();closeSug()}});
+function shut(){sug=[];sugAt=-1;sheet=form=null;if(dlg.open)dlg.close();dlg.innerHTML=''}
 dlg.addEventListener('close',()=>{sheet=form=null});
 dlg.addEventListener('click',e=>{if(e.target===dlg&&sheet&&!['med','cform','pform'].includes(sheet.name))shut()});
 const err=(id,k,v)=>{const el=document.getElementById('er-'+id),i=document.getElementById(id);if(el)el.textContent=t(k,v);i?.setAttribute('aria-invalid','true');if(i)i.setAttribute('aria-describedby','er-'+id);const a=i||el;a?.scrollIntoView({block:'center'});i?.focus({preventScroll:true});return false};
@@ -384,6 +413,7 @@ const act={
  dose:v=>open('dose',v),take:v=>{const x=dose(v);if(!x)return;if(x.s==='upcoming'&&x.at-Date.now()>36e5)return open('early',v);shut();record(v,'taken')},takeok:v=>{shut();record(v,'taken')},
  undose:v=>{const x=dose(v);if(x){unrecord(entry(v),x.m);saveLog(v)}shut();render()},snooze:v=>open('snooze',v),skip:v=>open('skip',v),why:v=>{form.why=form.why===v?null:v;draw()},skipok:v=>{const w=form.why;shut();record(v,'skipped',w)},
  snz:v=>{const[k,m]=v.split('~'),x=dose(k),e=entry(k);e.z=Math.max(Date.now(),x.s==='upcoming'?x.at:0)+m*6e4;saveLog(k);shut();render();toast(t('toastSnooze',{t:ft(parts(e.z).t)}))},
+ pickmed:v=>pickMed(sug[+v]),mstr:v=>{form.strength=v;draw()},
  medform:v=>medForm(v),medok:medSave,mt:v=>{form.type=v;form.typeSet=true;draw()},mc:v=>{form.color=+v;form.colorSet=true;draw()},mfood:v=>{form.food=v;draw()},pick:()=>$('#m-file').click(),noimg:()=>{form.img='';form.reused=false;draw()},
  mf:v=>{const s=form.sched;form.freq=v;const p={once:['08:00'],twice:['08:00','20:00'],thrice:['08:00','14:00','20:00'],four:['08:00','12:00','16:00','20:00']}[v];if(p&&s.times.length!==p.length)s.times=p;if(v==='custom'&&!(s.n>=2))s.n=2;draw()},
  md:v=>{const s=form.sched,d=+v;s.days=s.days.includes(d)?s.days.filter(x=>x!==d):[...s.days,d];draw()},at:()=>{form.sched.times=[...form.sched.times,'12:00'];draw()},rt:v=>{form.sched.times=form.sched.times.filter((_,i)=>i!=v);draw()},
@@ -416,7 +446,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
 document.addEventListener('submit',e=>{e.preventDefault()});
 document.addEventListener('change',e=>{if(e.target.id==='m-file')photo(e.target.files[0])});
 document.addEventListener('input',e=>{const i=e.target,id=i.id;if(id==='q'){ui.q=i.value;return render()}if(id.startsWith('au-')){if(id==='au-show')$('#au-pw').type=i.checked?'text':'password';else au[id.slice(3)]=i.type==='checkbox'?i.checked:i.value;return}if(!form||!id||i.type==='file')return;
-  if(sheet.name==='med'){const k=id.slice(2);if(/^t\d$/.test(k))form.sched.times[+k[1]]=i.value;else if(k==='n'||k==='first')form.sched[k]=i.value;else form[k]=i.value;if(k==='name')autoPicture()}else form[id]=i.value;
+  if(sheet.name==='med'){const k=id.slice(2);if(/^t\d$/.test(k))form.sched.times[+k[1]]=i.value;else if(k==='n'||k==='first')form.sched[k]=i.value;else form[k]=i.value;if(k==='name'){unpick();autoPicture();sug=find(i.value);sugAt=-1;drawSug()}else if(k==='strength')for(const b of dlg.querySelectorAll('[data-a="mstr"]'))b.setAttribute('aria-pressed',b.dataset.v===i.value)}else form[id]=i.value;
   if(id==='rq')$('#cost').textContent=(d=>{d.innerHTML=costTx(med(sheet.arg));return d.textContent})(document.createElement('i'))});
 
 /* ---------- sample (memory only) ---------- */

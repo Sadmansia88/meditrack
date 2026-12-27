@@ -18,6 +18,7 @@ Open http://localhost:8000. To host it, serve these files over **https**; accoun
 | --- | --- |
 | `index.html` | Page shell and styles |
 | `app.js` | Accounts, storage, schedule engine, reminders, screens |
+| `medicines.js` | Built-in medicine names, forms, generics and strengths |
 | `strings.js` | Every visible string, as `key: [English, Bangla]` |
 
 ## Accounts
@@ -27,6 +28,12 @@ Open http://localhost:8000. To host it, serve these files over **https**; accoun
 - When you host it yourself, accounts and data live in the browser's `localStorage`. **An account does not open on another device or browser.** Clearing browser data deletes it.
 - Losing both the password and the recovery code means the data can't be recovered.
 - Emails are not verified and nothing is emailed.
+
+## Medicine suggestions
+
+Typing two letters suggests medicines, each with a picture. Your own medicines come first. Picking one fills in the name, form and generic. It never fills in a strength or dose; those come from the prescription.
+
+The list in `medicines.js` covers common Bangladeshi brands and is not complete. Its sources are named at the top of the file. A blank generic or strength means it was not confirmed. To add a medicine, add a line: `Brand|form|generic|strengths`.
 
 ## Medicine pictures
 
