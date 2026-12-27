@@ -199,18 +199,35 @@ function guessType(name){const x=name.toLowerCase().trim();for(const[k,re]of WOR
 const guessColor=name=>{let h=0;for(const ch of name.toLowerCase().trim())h=(h*31+ch.codePointAt(0))>>>0;return name.trim()?h%5:0};
 const samePhoto=f=>{const x=f.name.trim().toLowerCase();return x&&meds().find(m=>m.id!==f.id&&m.name.trim().toLowerCase()===x&&okImg(m.img))};
 /* ---------- name suggestions: the person's own medicines first, then the built-in list ---------- */
-let sug=[],sugAt=-1;
+let sug=[],sugAt=-1, LIST=null, listState='idle', listJob=null;
+// medicines.json rows: [brand, app type, form, generic, maker, [strengths]]
+function loadList(){return listJob=listJob||(listState='loading',fetch('medicines.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(a=>{
+    LIST=a.map(([name,type,label,generic,maker,strengths])=>{const nl=name.toLowerCase();return{name,type,label,generic,maker,strengths,nl,words:`${nl} ${type} ${label} ${generic}`.toLowerCase().split(/[\s+/(),]+/),sk:skel(nl),gl:generic.toLowerCase(),skg:skel(generic.toLowerCase().split(/[\s+]/)[0]),pop:POPULAR.has(nl)}});listState='ok'})
+  .catch(()=>{listState='fail';listJob=null}).then(()=>{if(sheet?.name==='med'){listNote();if(document.activeElement?.id==='m-name'){sug=find(form.name);drawSug()}}}))}
+const listNote=()=>{const e=$('#m-list');if(e)e.textContent=listState==='loading'?t('listLoading'):listState==='fail'?t('listFail'):''};
+/* Bangla typing: compare consonants only, so সেকলো finds Seclo without a hand-made spelling. */
+const BNC={'ক':'k','খ':'k','গ':'g','ঘ':'g','ঙ':'n','ং':'n','চ':'s','ছ':'s','জ':'j','ঝ':'j','য':'j','ট':'t','ঠ':'t','ত':'t','থ':'t','ৎ':'t','ড':'d','ঢ':'d','দ':'d','ধ':'d','ন':'n','ণ':'n','ঞ':'n','প':'p','ফ':'f','ব':'b','ভ':'b','ম':'m','র':'r','ড়':'r','ঢ়':'r','ল':'l','শ':'s','ষ':'s','স':'s','হ':'h'};
+const ORD=['tablet','capsule','syrup','drops','inhaler','cream','injection','other'];
+const squeeze=x=>x.replace(/(.)\1+/g,'$1');
+const skel=x=>squeeze((/^[aeiou]/.test(x)?'a':'')+x.replace(/[^a-z]/g,'').replace(/ph/g,'f').replace(/ch/g,'s').replace(/c(?=[eiy])/g,'s').replace(/[cq]/g,'k').replace(/x/g,'ks').replace(/z/g,'j').replace(/v/g,'b').replace(/[aeiouyw]/g,''));
+const skelBn=x=>squeeze((/^[অ-ঔ]/.test(x)?'a':'')+[...x.normalize('NFC').replace(/ড\u09bc/g,'ড়').replace(/ঢ\u09bc/g,'ঢ়').replace(/য\u09bc/g,'').replace(/য়/g,'')].map(c=>BNC[c]||'').join(''));
+const BNF={'সিরাপ':'syrup','ট্যাবলেট':'tablet','ক্যাপসুল':'capsule','ড্রপ':'drops','ইনজেকশন':'injection','ইনহেলার':'inhaler','ক্রিম':'cream','মলম':'ointment','সাসপেনশন':'suspension'};
 function find(q){
-  let x=q.trim().toLowerCase().replace(/\s+/g,' ');if([...x].length<2)return[];
-  if(/[\u0980-\u09ff]/.test(x)){const w=x.split(' '),k=Object.keys(BN_NAMES).find(k=>k===w[0])||(w.length===1&&Object.keys(BN_NAMES).find(k=>k.startsWith(w[0])));if(k)x=[BN_NAMES[k],...w.slice(1).map(v=>({'সিরাপ':'syrup','ট্যাবলেট':'tablet','ক্যাপসুল':'capsule','ড্রপ':'drops'}[v]||v))].join(' ')}
-  const own=[],seen=new Set();for(const m of meds()){const k=m.name.toLowerCase()+'|'+m.type;if(m.id===form.id||seen.has(k))continue;seen.add(k);own.push({name:m.name,type:m.type,generic:m.generic,color:m.color,img:m.img,strengths:m.strength?[m.strength]:[],own:true})}
-  const all=[...own,...CATALOG.filter(c=>!seen.has(c.name.toLowerCase()+'|'+c.type))],W=x.split(' ');
-  const score=c=>{const nm=c.name.toLowerCase(),full=`${nm} ${c.type} ${c.generic.toLowerCase()}`.split(/[\s+/()]+/);
-    if(!W.every(w=>nm.startsWith(w)||full.some(v=>v.startsWith(w))))return 9;return(nm===x?0:nm.startsWith(x)?1:nm.split(/[\s-]/).some(v=>v.startsWith(W[0]))?2:3)-(c.own?.5:0)};
-  return all.map((c,i)=>[score(c),i,c]).filter(a=>a[0]<9).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).slice(0,8).map(a=>a[2])}
+  let x=q.trim().toLowerCase().replace(/\s+/g,' '),sk='',form2='';if([...x].length<2)return[];
+  if(/[\u0980-\u09ff]/.test(x)){const w=x.split(' '),keys=Object.keys(BN_NAMES),k=keys.find(k=>k===w[0])||(w.length===1&&keys.find(k=>k.startsWith(w[0])));form2=w.slice(1).map(v=>BNF[v]||'').filter(Boolean).join(' ');
+    if(k)x=[BN_NAMES[k],form2].join(' ').trim();else sk=skelBn(w[0])}
+  const own=[],seen=new Set();for(const m of meds()){const k=m.name.toLowerCase()+'|'+m.type;if(m.id===form.id||seen.has(k))continue;seen.add(k);own.push({name:m.name,nl:m.name.toLowerCase(),type:m.type,generic:m.generic||'',color:m.color,img:m.img,strengths:m.strength?[m.strength]:[],own:true,words:`${m.name} ${m.type} ${m.generic||''}`.toLowerCase().split(/[\s+/(),]+/),sk:''})}
+  const W=x.split(' '),raw=q.trim().toLowerCase(),out=[];
+  const score=c=>{
+    if(sk){if(c.own&&c.nl.startsWith(raw))return 0;if(sk.length<2||form2&&!c.words.includes(form2)||!(c.sk.startsWith(sk)||sk.length>2&&c.skg?.startsWith(sk)))return 99;return c.sk===sk?1:c.sk.startsWith(sk)?4:c.pop?2.4:6}
+    const nm=c.nl;if(!nm.startsWith(x)&&!W.every(w=>c.words.some(v=>v.startsWith(w))))return 99;
+    return nm===x||nm===W[0]&&W.length>1?0:nm.startsWith(x)?1:nm.startsWith(W[0])?2:nm.split(/[\s-]/).some(v=>v.startsWith(W[0]))?4:c.pop&&c.gl?.startsWith(W[0])?2.4:6};
+  const add=c=>{const v=score(c);if(v<99)out.push([v-(c.own?2.5:c.pop?1.5:0),c.nl.length,c])};
+  own.forEach(add);if(LIST)for(const c of LIST)if(!seen.has(c.nl+'|'+c.type))add(c);
+  return out.sort((a,b)=>a[0]-b[0]||a[1]-b[1]||(a[2].nl<b[2].nl?-1:a[2].nl>b[2].nl?1:0)||ORD.indexOf(a[2].type)-ORD.indexOf(b[2].type)).slice(0,12).map(a=>a[2])}
 const sugMed=c=>({name:c.name,type:c.type,color:c.color??guessColor(c.name),img:c.img||''});
 function drawSug(){const ul=$('#m-sug'),i=$('#m-name');if(!ul)return;ul.hidden=!sug.length;i.setAttribute('aria-expanded',!!sug.length);
-  ul.innerHTML=sug.map((c,k)=>`<li role="option" id="sg-${k}" aria-selected="${k===sugAt}" data-a="pickmed" data-v="${k}"><span class="thumb sg">${picture(sugMed(c),60,true)}</span><span class="grow"><strong>${esc(c.name)}</strong><span class="m s">${esc([t(c.type),c.generic].filter(Boolean).join(' · '))}</span>${c.own?`<span class="s taken">${te('sugOwn')}</span>`:''}</span></li>`).join('');
+  ul.innerHTML=sug.map((c,k)=>`<li role="option" id="sg-${k}" aria-selected="${k===sugAt}" data-a="pickmed" data-v="${k}"><span class="thumb sg">${picture(sugMed(c),60,true)}</span><span class="grow"><strong>${esc(c.name)}</strong><span class="m s">${esc([c.label?t('fl_'+c.label):t(c.type),c.generic].filter(Boolean).join(' · '))}</span>${c.maker?`<span class="mk">${esc(c.maker)}</span>`:''}${c.own?`<span class="s taken">${te('sugOwn')}</span>`:''}</span></li>`).join('');
   sugAt>=0?i.setAttribute('aria-activedescendant','sg-'+sugAt):i.removeAttribute('aria-activedescendant');$('#sg-'+sugAt)?.scrollIntoView({block:'nearest'});
   $('#m-sugn').textContent=sug.length?t('sugN',{n:sug.length}):''}
 function closeSug(){sug=[];sugAt=-1;drawSug()}
@@ -289,7 +306,7 @@ const sLang=()=>seg('set:lang',[['en','English'],['bn','বাংলা']],set()
 const sLook=()=>`<div class="set"><h3>${te('size')}</h3>${seg('set:size',[[1,t('s1')],[1.125,t('s2')],[1.25,t('s3')],[1.4,t('s4')]],set().size)}</div><div class="set"><h3>${te('theme')}</h3>${seg('set:theme',[['light',t('light')],['dark',t('dark')],['system',t('system')]],set().theme)}</div><div class="set"><h3>${te('contrast')}</h3>${seg('set:hc',[['true',t('on')],['false',t('off')]],set().hc)}</div>`;
 const sRem=()=>`<div class="set"><h3>${te('repeat')}</h3>${seg('set:repeat',[[0,t('r0')],[5,t('rN',{n:5})],[10,t('rN',{n:10})],[20,t('rN',{n:20})]],set().repeat)}</div><div class="set"><h3>${te('grace')}</h3>${seg('set:grace',[[30,t('mm',{m:30})],[60,t('hour1')],[120,t('hour2')],[240,t('hour4')]],set().grace)}</div><div class="set"><h3>${te('sound')}</h3><div class="row wrap">${seg('set:sound',[['true',t('on')],['false',t('off')]],set().sound)}<button class="t" data-a="chime">${te('test')}</button></div></div>`;
 function vPrefs(){return head('prefs')+`<div class="grid two"><section><div class="set"><h3>${te('lang')}</h3>${sLang()}</div>${sLook()}</section><section><h2>${te('rem')}</h2><p class="m">${te('q3b')}</p>${sRem()}<div class="set"><h3>${te('tz')}</h3>${seg('set:tz',[['device',t('tzDev',{z:devZone})],['Asia/Dhaka',t('tzBD')]],set().tz)}</div></section></div>
-  <section class="grid">${mode==='real'?`<div><h2>${te('account')}</h2><p style="overflow-wrap:anywhere">${te('loggedAs',{e:RAW['acct-'+me.acct]?.email||''})}</p><div class="row wrap" style="margin-top:10px"><button class="o" data-a="confirm" data-v="logout:1">${te('logout')}</button><button class="t" data-a="open" data-v="recode">${te('newCode')}</button></div></div>`:''}<div><h2>${te('data')}</h2><p>${te(mode==='sample'?'dataSample':where==='db'?'dataDb':'dataLocal')}</p>${mode==='real'?`<button class="t d" data-a="confirm" data-v="erase:1">${te('erase')}</button>`:''}</div><p class="note">${te('medNote')}</p></section></div>`}
+  <section class="grid">${mode==='real'?`<div><h2>${te('account')}</h2><p style="overflow-wrap:anywhere">${te('loggedAs',{e:RAW['acct-'+me.acct]?.email||''})}</p><div class="row wrap" style="margin-top:10px"><button class="o" data-a="confirm" data-v="logout:1">${te('logout')}</button><button class="t" data-a="open" data-v="recode">${te('newCode')}</button></div></div>`:''}<div><h2>${te('data')}</h2><p>${te(mode==='sample'?'dataSample':where==='db'?'dataDb':'dataLocal')}</p>${mode==='real'?`<button class="t d" data-a="confirm" data-v="erase:1">${te('erase')}</button>`:''}</div><p class="m s">${te('listCredit')} <a href="https://zenodo.org/records/20749707" style="color:var(--link)">BDDrugBank</a> (CC BY 4.0)</p><p class="note">${te('medNote')}</p></section></div>`}
 
 /* ---------- welcome ---------- */
 const art=()=>{const px=[['tablet',0],['capsule',1],['tablet',2],['capsule',3]];
@@ -360,7 +377,7 @@ const SH={
  recode(){return form.code?wrap(t('codeT'),`<p>${te('codeB')}</p><p class="code">${esc(form.code)}</p>`,`<button type="button" class="b" data-a="copycode">${te('copyCode')}</button><button type="button" class="o" data-a="close">${te('savedIt')}</button>`):wrap(t('newCode'),`<p>${te('newCodeB')}</p>`+inp('rc-pw','pw','','type="password" autocomplete="current-password"'),`<button class="b" data-a="recodeok">${te('newCode')}</button>`)},
  confirm(v){const[k,id]=v.split(':'),m=med(id),p=k==='person'&&person(id),c={arch:['archT','archB','archive'],del:['delT','delB','del'],person:['rmPerson','rmPersonB','remove'],erase:['erase','eraseB','erase'],logout:['logoutT','logoutB','logout']}[k];return wrap(t(c[0],{m:m?.name,n:p?.name}),`<p>${te(c[1])}</p>`,`<button type="button" class="b" style="${k==='arch'||k==='logout'?'':'background:#bb2f40;color:#fff'}" data-a="yes" data-v="${v}">${te(c[2])}</button><button type="button" class="o" data-a="close">${te('cancel')}</button>`)},
  med(){const f=form,sc=f.sched,num='type="number" inputmode="decimal" min="0" step="any"';
-  return wrap(t(f.id?'editMed':'add'),`<p class="note">${te('rx')}</p><fieldset><legend>${te('f_what')}</legend><div class="nm"><div class="ac">${inp('m-name','name',f.name,'maxlength="80" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="m-sug"')}<ul id="m-sug" role="listbox" aria-label="${te('name')}" hidden></ul><span id="m-sugn" class="vh" role="status"></span></div><div class="row" id="m-pic">${picForm(f)}</div></div>
+  return wrap(t(f.id?'editMed':'add'),`<p class="note">${te('rx')}</p><fieldset><legend>${te('f_what')}</legend><div class="nm"><div class="ac">${inp('m-name','name',f.name,'maxlength="80" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="m-sug"')}<ul id="m-sug" role="listbox" aria-label="${te('name')}" hidden></ul><span id="m-sugn" class="vh" role="status"></span><span id="m-list" class="m s" role="status"></span></div><div class="row" id="m-pic">${picForm(f)}</div></div>
   <div class="f">${te('type')}${seg('mt',['tablet','capsule','syrup','injection','drops','cream','inhaler','other'].map(k=>[k,t(k)]),f.type)}</div>
   <div class="grid half" style="gap:16px">${inp('m-strength','strength',f.strength,'maxlength="40"')}<label class="f"><span>${te('dose')} (<span id="m-unit">${te('u_'+f.type)}</span>)</span><input id="m-dose" ${num} value="${esc(f.dose)}"><span class="err" id="er-m-dose"></span></label></div><div class="opts" id="m-opts">${optsHtml(f)}</div>${inp('m-generic','generic',f.generic,'maxlength="80" autocomplete="off"')}
   <div class="f">${te('look')}<div class="row sw wrap">${COL.map((c,i)=>`<button type="button" data-a="mc" data-v="${i}" aria-label="${te('look')} ${n(i+1)}" aria-pressed="${f.color===i}" style="${f.color===i?'box-shadow:0 0 0 3px var(--link)':''}">${pill({type:f.type,color:i},34)}</button>`).join('')}</div></div>
@@ -389,7 +406,7 @@ dlg.addEventListener('click',e=>{if(e.target===dlg&&sheet&&!['med','cform','pfor
 const err=(id,k,v)=>{const el=document.getElementById('er-'+id),i=document.getElementById(id);if(el)el.textContent=t(k,v);i?.setAttribute('aria-invalid','true');if(i)i.setAttribute('aria-describedby','er-'+id);const a=i||el;a?.scrollIntoView({block:'center'});i?.focus({preventScroll:true});return false};
 const clearErr=()=>{document.querySelectorAll('.err').forEach(e=>e.textContent='');document.querySelectorAll('[aria-invalid]').forEach(e=>e.removeAttribute('aria-invalid'))};
 
-function medForm(id){const m=id&&med(id);
+function medForm(id){const m=id&&med(id);if(!LIST)loadList();setTimeout(listNote);
   if(!m)return open('med','',{type:'tablet',color:0,name:'',generic:'',strength:'',dose:1,freq:'once',sched:{times:['08:00'],days:[],n:8,first:'08:00'},start:today(),end:'',food:'any',notes:'',stock:'',refill:'',price:'',img:''});
   const s=m.sched,f=s.kind==='every'?'every':s.kind==='days'?'days':s.kind==='interval'?'custom':['once','twice','thrice','four'][Math.min(3,s.times.length-1)];
   open('med',id,{...clone(m),typeSet:true,colorSet:true,end:m.end||'',freq:f,sched:{times:['08:00'],days:[],n:8,first:'08:00',...clone(s)},stock:m.stock??'',refill:m.refill??'',price:m.price??''})}
@@ -486,6 +503,7 @@ async function start(hot){kept=hot&&hot.ui?hot:null;try{pre.set={...pre.set,...J
     },()=>{clearTimeout(timer);stop()});
   }catch{clearTimeout(timer);stop()}
 }
+if(window.requestIdleCallback)requestIdleCallback(()=>loadList(),{timeout:4000});else setTimeout(loadList,2500);
 const hot=window.claude?.hot;hot?.snapshot(()=>({ui:{...ui,ob:0},sheet:sheet?.name==='recode'?null:sheet,form:sheet?.name==='recode'?null:form,sample:mode==='sample'}));
 hot?.ready?hot.ready(start):start(hot?.data);
 }

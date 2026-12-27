@@ -18,7 +18,9 @@ Open http://localhost:8000. To host it, serve these files over **https**; accoun
 | --- | --- |
 | `index.html` | Page shell and styles |
 | `app.js` | Accounts, storage, schedule engine, reminders, screens |
-| `medicines.js` | Built-in medicine names, forms, generics and strengths |
+| `medicines.json` | Medicine names, forms, generics, manufacturers and strengths |
+| `medicines.js` | Common brands to rank first, and Bangla spellings |
+| `tools/build_medicines.py` | Builds `medicines.json` from the dataset |
 | `strings.js` | Every visible string, as `key: [English, Bangla]` |
 
 ## Accounts
@@ -31,9 +33,13 @@ Open http://localhost:8000. To host it, serve these files over **https**; accoun
 
 ## Medicine suggestions
 
-Typing two letters suggests medicines, each with a picture. Your own medicines come first. Picking one fills in the name, form and generic. It never fills in a strength or dose; those come from the prescription.
+Typing two letters, in English or Bangla, suggests medicines with a picture, form, generic and manufacturer. Your own medicines come first. Picking one fills in the name, form and generic. It never fills in a strength or dose; those come from the prescription.
 
-The list in `medicines.js` covers common Bangladeshi brands and is not complete. Its sources are named at the top of the file. A blank generic or strength means it was not confirmed. To add a medicine, add a line: `Brand|form|generic|strengths`.
+`medicines.json` holds about 18,000 entries adapted from **BDDrugBank: A curated corpus of 24,725 medicines marketed in Bangladesh** (https://zenodo.org/records/20749707, CC BY 4.0), a September 2025 snapshot of medex.com.bd.
+
+Changes made: only names, forms, generics, manufacturers and strengths are kept; products differing only in strength are merged; devices and hospital-only drips are removed; seven strengths with clear unit errors (mg for mcg and similar) are left out. Other errors in the source may remain, so always check against the pack.
+
+To rebuild it: `python3 tools/build_medicines.py medex_merged.csv medicines.json`
 
 ## Medicine pictures
 
