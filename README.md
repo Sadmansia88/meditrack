@@ -12,6 +12,10 @@ python3 -m http.server 8000
 
 Open http://localhost:8000. To host it, serve these files over **https**; accounts need a secure page (`localhost` also works).
 
+## Install it as an app
+
+Open the hosted page on a phone. On Android, tap **Install MediTrack**. On iPhone, open it in Safari and choose Share, then Add to Home Screen. It then opens from its own icon and works offline.
+
 ## Files
 
 | File | What it holds |
@@ -21,13 +25,14 @@ Open http://localhost:8000. To host it, serve these files over **https**; accoun
 | `medicines.json` | Medicine names, forms, generics, manufacturers and strengths |
 | `medicines.js` | Common brands to rank first, and Bangla spellings |
 | `tools/build_medicines.py` | Builds `medicines.json` from the dataset |
+| `pwa.js`, `sw.js`, `manifest.webmanifest`, `icons/` | Install, offline use and notifications |
 | `strings.js` | Every visible string, as `key: [English, Bangla]` |
 
 ## Accounts
 
 - Sign up, log in, log out, and reset a forgotten password with a recovery code.
 - Each account's data is encrypted (AES-GCM) with a key unlocked by the password (PBKDF2). The password and recovery code are never stored.
-- When you host it yourself, accounts and data live in the browser's `localStorage`. **An account does not open on another device or browser.** Clearing browser data deletes it.
+- When you host it yourself, accounts and data live in the browser's `localStorage`. **An account does not open on another device or browser.** Clearing browser data deletes it. Settings can save an encrypted backup file, which restores the account on another device.
 - Losing both the password and the recovery code means the data can't be recovered.
 - Emails are not verified and nothing is emailed.
 
@@ -47,7 +52,7 @@ Typing a name draws a pack with that name on it, and the form (tablet, syrup, in
 
 ## Limits
 
-- Reminders ring only while the page is open. Don't rely on them for critical doses.
+- Reminders ring only while the app is open or still running in the background. Don't rely on them for critical doses.
 - Family updates are copied and sent by hand. There is no live sharing.
 - MediTrack keeps records. It does not give medical advice.
 
