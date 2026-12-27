@@ -28,6 +28,10 @@ Open http://localhost:8000. To host it, serve these files over **https**; accoun
 - Losing both the password and the recovery code means the data can't be recovered.
 - Emails are not verified and nothing is emailed.
 
+## Medicine pictures
+
+Typing a name draws a pack with that name on it, and the form (tablet, syrup, inhaler and so on) is guessed from the name. A photo you added earlier for the same medicine is reused. These are drawings on purpose: a stock photo could show a different maker's tablet.
+
 ## Limits
 
 - Reminders ring only while the page is open. Don't rely on them for critical doses.
