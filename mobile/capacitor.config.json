@@ -1,0 +1,8 @@
+{
+  "appId": "io.github.sadmansia88.meditrack",
+  "appName": "MediTrack",
+  "webDir": "www",
+  "backgroundColor": "#087F8C",
+  "android": { "adjustMarginsForEdgeToEdge": "force" },
+  "plugins": { "LocalNotifications": { "smallIcon": "ic_stat_meditrack", "iconColor": "#087F8C" } }
+}

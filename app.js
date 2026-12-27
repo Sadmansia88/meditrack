@@ -12,7 +12,7 @@ const st=()=>D.state||pre, set=()=>st().set, person=id=>st().people.find(p=>p.id
 const meds=pid=>Object.keys(D).filter(k=>k.startsWith('med-')).map(k=>D[k]).filter(m=>!pid||m.pid===pid).sort((a,b)=>a.name.localeCompare(b.name));
 const med=id=>D['med-'+id];
 const dirty=new Set(), busy=new Set(); let failTold=false;
-function save(id){cache.clear();if(mode!=='real'||!me)return;dirty.add(id);flush(id)}
+function save(id){cache.clear();plan();if(mode!=='real'||!me)return;dirty.add(id);flush(id)}
 async function flush(id){
   const s=me;if(!s||busy.has(id)||!dirty.has(id))return; busy.add(id);dirty.delete(id);const rid=`d-${s.acct}-${id}`;
   try{ if(D[id]){const o=await seal(s.key,D[id]);await base.put(rid,o);last[rid]=o.c}else await base.del(rid); failTold=false }
@@ -67,7 +67,7 @@ async function signup(){const acct=uid(),raw=rand(32),code=newCode(),old=legacy(
   if(old.length&&await settled(20000))for(const k of old)await base.del(k);
   au={keep:true,code};ui.ob='code'}
 async function logout(){if(!await settled())return toast(t('toastFail'));const s=clone(set());me=null;await session.clear();leave(s)}
-function leave(s){me=null;D={};LOG={};last={};dirty.clear();cache.clear();au={keep:true};form=null;ui={page:'today',pid:'me',med:null,range:7,day:null,arch:false,q:'',ob:accounts().length?'login':0};pre={...clone(DEF),set:s};mode='out';if(dlg.open)shut();bell(null);$('#toast').hidden=true;document.title='MediTrack';try{history.replaceState(null,'',location.pathname+location.search)}catch{}render(true)}
+function leave(s){me=null;D={};LOG={};last={};dirty.clear();cache.clear();au={keep:true};form=null;ui={page:'today',pid:'me',med:null,range:7,day:null,arch:false,q:'',ob:accounts().length?'login':0};pre={...clone(DEF),set:s};mode='out';plan();if(dlg.open)shut();bell(null);$('#toast').hidden=true;document.title='MediTrack';try{history.replaceState(null,'',location.pathname+location.search)}catch{}render(true)}
 let au={keep:true};
 const drop=id=>{delete D[id];save(id)};
 const month=k=>'log-'+k.split('|')[1].slice(0,7);
@@ -146,12 +146,24 @@ function tick(){
   for(const p of st().people)for(const x of [...doses(p.id,plus(today(),-1)),...doses(p.id,today())]){
     if(x.s!=='due'||(x.l.z||0)>now)continue;const e=entry(x.k),r=e.r||[],last=r[r.length-1];
     const fire=!last||(e.z&&last<e.z)||(set().repeat&&now-last>=set().repeat*6e4);
-    if(fire){e.r=[...r,now].slice(-12);saveLog(x.k);if(set().sound)chime();if(!dlg.open)bell(x);if(document.hidden)window.MT?.notify?.(t('time4',{m:x.m.name}),`${unit(x.m,x.q)} · ${ft(x.t)}${p.id!=='me'?' · '+p.name:''}`,x.k)}
+    if(fire){e.r=[...r,now].slice(-12);saveLog(x.k);if(set().sound&&!window.MT?.native)chime();if(!dlg.open)bell(x);if(document.hidden)window.MT?.notify?.(t('time4',{m:x.m.name}),`${unit(x.m,x.q)} · ${ft(x.t)}${p.id!=='me'?' · '+p.name:''}`,x.k)}
   }
   if(belled){const b=dose(belled);if(!b||b.s!=='due')bell(null)}
   document.title=(st().people.some(p=>pending(p.id)[0]?.s==='due')?'● ':'')+'MediTrack';
-  const mi=parts(now).t;if(mi!==lastMin){lastMin=mi;if(document.activeElement?.id!=='q')render()}
+  const mi=parts(now).t;if(mi!==lastMin){lastMin=mi;plan();if(document.activeElement?.id!=='q')render()}
 }
+/* Android app: hand the coming doses to the phone, so it reminds even when the app is closed. */
+const nid=x=>{let h=7;for(const c of x)h=(h*31+c.charCodeAt(0))|0;return(h&0x7fffffff)||1};
+let pt;function plan(){if(!window.MT?.schedule||mode==='boot'||mode==='sample')return;clearTimeout(pt);pt=setTimeout(()=>{
+  const out=[],keep=[],now=Date.now(),T=today(),S=set(),many=st().people.length>1;
+  if(mode==='real'&&st().ready)for(const p of st().people)for(let i=-1;i<14;i++)for(const x of doses(p.id,plus(T,i))){
+    if(x.s!=='due'&&x.s!=='upcoming')continue;const a=x.l.z||x.at;
+    for(let r=0;r<(S.repeat?3:1);r++){const at=a+r*S.repeat*6e4,id=nid(x.k+'#'+r);if(r&&at>=a+S.grace*6e4)break;
+      if(at>now)out.push({id,k:x.k,at,title:t('time4',{m:x.m.name}),body:[many&&p.name,unit(x.m,x.q),foodTx(x.m),ft(x.t)].filter(Boolean).join(' · ')});else keep.push(id)}}
+  MT.schedule(out.sort((a,b)=>a.at-b.at).slice(0,240),keep,{take:t('takeS'),snooze:t('snooze')})},500)}
+function answer(){if(mode!=='real'||!st().ready)return;for(const{a,k}of MT.queue.splice(0)){const x=dose(k);if(!x)continue;ui.pid=x.m.pid;if(x.l.s){render();continue}if(a==='take')record(k,'taken');else if(a==='snooze')act.snz(k+'~10');else{go('today');open('dose',k)}}}
+if(window.MT?.native){addEventListener('mt-action',answer);addEventListener('mt-change',plan);
+  MT.onBack=()=>{if(dlg.open)return shut(),true;if(mode==='real'||mode==='sample'){if(ui.page==='today'||ui.ob)return false;go(ui.page==='medicine'?'medicines':'today');return true}if(ui.ob&&ui.ob!=='code'){ui.ob=0;render(true);return true}return false}}
 setInterval(tick,10000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
 
 /* ---------- pictures ---------- */
@@ -307,8 +319,8 @@ const sLook=()=>`<div class="set"><h3>${te('size')}</h3>${seg('set:size',[[1,t('
 const sRem=()=>`<div class="set"><h3>${te('repeat')}</h3>${seg('set:repeat',[[0,t('r0')],[5,t('rN',{n:5})],[10,t('rN',{n:10})],[20,t('rN',{n:20})]],set().repeat)}</div><div class="set"><h3>${te('grace')}</h3>${seg('set:grace',[[30,t('mm',{m:30})],[60,t('hour1')],[120,t('hour2')],[240,t('hour4')]],set().grace)}</div><div class="set"><h3>${te('sound')}</h3><div class="row wrap">${seg('set:sound',[['true',t('on')],['false',t('off')]],set().sound)}<button class="t" data-a="chime">${te('test')}</button></div></div>`;
 const madeBy=()=>`<footer class="by"><span class="rule" aria-hidden="true"><i></i>${pill({type:'capsule',color:1},30)}<i></i></span><span class="lab">${te('madeBy')}</span><strong>${te('maker')}</strong><span class="dep">${te('makerDept')}</span><span class="uni">${te('makerUni')}</span></footer>`;
 const installBox=w=>{const i=window.MT?.install?.();return!i?'':i==='button'?`<button class="${w?'t':'b'}" data-a="install">${te('install')}</button>`:`<p class="m s">${te(i==='ios'?'installIos':'installMenu')}</p>`};
-const noteBox=()=>{const p=window.MT?.notes?.();return!p?'':`<div class="set"><h3>${te('phoneNote')}</h3>${p==='granted'?`<p>${te('noteOn')}</p>`:p==='denied'?`<p>${te('noteNo')}</p>`:`<button class="o" style="justify-self:start" data-a="allow">${te('noteAsk')}</button>`}</div>`};
-function vPrefs(){return head('prefs')+`<div class="grid two"><section><div class="set"><h3>${te('lang')}</h3>${sLang()}</div>${sLook()}</section><section><h2>${te('rem')}</h2><p class="m">${te('q3b')}</p>${noteBox()}${sRem()}<div class="set"><h3>${te('tz')}</h3>${seg('set:tz',[['device',t('tzDev',{z:devZone})],['Asia/Dhaka',t('tzBD')]],set().tz)}</div></section></div>
+const noteBox=()=>{const p=window.MT?.notes?.();return!p?'':`<div class="set"><h3>${te('phoneNote')}</h3>${p==='granted'?`<p>${te(window.MT.native?'noteOnApp':'noteOn')}</p>`:p==='denied'?`<p>${te('noteNo')}</p>`:`<button class="o" style="justify-self:start" data-a="allow">${te('noteAsk')}</button>`}</div>`};
+function vPrefs(){return head('prefs')+`<div class="grid two"><section><div class="set"><h3>${te('lang')}</h3>${sLang()}</div>${sLook()}</section><section><h2>${te('rem')}</h2><p class="m">${te(window.MT?.native?'q3n':'q3b')}</p>${noteBox()}${sRem()}<div class="set"><h3>${te('tz')}</h3>${seg('set:tz',[['device',t('tzDev',{z:devZone})],['Asia/Dhaka',t('tzBD')]],set().tz)}</div></section></div>
   <section class="grid">${window.MT?.install?.()?`<div><h2>${te('installT')}</h2><div style="margin-top:8px">${installBox()}</div></div>`:''}${mode==='real'?`<div><h2>${te('account')}</h2><p style="overflow-wrap:anywhere">${te('loggedAs',{e:RAW['acct-'+me.acct]?.email||''})}</p><div class="row wrap" style="margin-top:10px"><button class="o" data-a="confirm" data-v="logout:1">${te('logout')}</button><button class="t" data-a="open" data-v="recode">${te('newCode')}</button></div></div>`:''}<div><h2>${te('data')}</h2><p>${te(mode==='sample'?'dataSample':where==='db'?'dataDb':'dataLocal')}</p>${mode==='real'&&where==='local'?`<p class="m" style="margin-top:8px">${te('backupB')}</p><button class="o" data-a="backup" style="margin:8px 0">${te('backup')}</button><br>`:''}${mode==='real'?`<button class="t d" data-a="confirm" data-v="erase:1">${te('erase')}</button>`:''}</div><p class="m s">${te('listCredit')} <a href="https://zenodo.org/records/20749707" style="color:var(--link)">BDDrugBank</a> (CC BY 4.0)</p><p class="note">${te('medNote')}</p>${madeBy()}</section></div>`}
 
 /* ---------- welcome ---------- */
@@ -330,7 +342,7 @@ function vWelcome(){const o=ui.ob;
    :o==='login'?`<h1 class="h">${te('login')}</h1>${auMail()}${pwIn('pw','pw','current-password')}${auEye()}${formErr}<button class="b" data-a="dologin">${te('login')}</button><div class="top"><button type="button" class="t" data-a="ob" data-v="signup">${te('noAcct')}</button><button type="button" class="t" data-a="ob" data-v="forgot">${te('forgot')}</button></div>${where==='local'?`<button type="button" class="t" data-a="pickback">${te('restoreB')}</button><input type="file" id="backfile" accept=".json,application/json" hidden>`:''}`
    :`<h1 class="h">${te('forgot')}</h1><p class="m">${te('forgotB')}</p>${auMail()}${auIn('rc','code','autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40"')}${pwIn('pw','newPw','new-password')}${auEye()}${formErr}<button class="b" data-a="doforgot">${te('setPw')}</button><button type="button" class="t" data-a="ob" data-v="login">${te('back')}</button>`}</form></div>`;
   if(o==='code')return`<div class="ob"><h1>${te('codeT')}</h1><p>${te('codeB')}</p><p class="code" id="thecode">${esc(au.code)}</p><button class="o" data-a="copycode">${te('copyCode')}</button><button class="b" data-a="ob" data-v="${D.state?.ready?4:2}">${te('savedIt')}</button></div>`;
-  const b=o===2?`<h1>${te('q2')}</h1><p class="m">${te('q2b')}</p><div>${sLook()}</div>`:`<h1>${te('q3')}</h1><p class="m">${te('q3b')}</p><div>${sRem()}</div>`;
+  const b=o===2?`<h1>${te('q2')}</h1><p class="m">${te('q2b')}</p><div>${sLook()}</div>`:`<h1>${te('q3')}</h1><p class="m">${te(window.MT?.native?'q3n':'q3b')}</p><div>${noteBox()}${sRem()}</div>`;
   return`<div class="ob"><div class="pg" role="img" aria-label="${te('step',{a:o-1,b:2})}">${[2,3].map(i=>`<i class="${i<=o?'y':''}"></i>`).join('')}</div>${b}<div class="row">${o===3?`<button class="o" data-a="ob" data-v="2">${te('back')}</button>`:''}<button class="b grow" data-a="ob" data-v="${o+1}">${te(o===3?'finish':'next')}</button></div></div>`}
 
 /* ---------- render ---------- */
@@ -456,8 +468,9 @@ const act={
  dologin:()=>authDo(async()=>{if(!okMail(mail(au.email)))return err('au-email','e_mail');if(!au.pw)return err('au-pw','e_pwreq');const a=byMail(au.email);let raw;try{raw=await unwrapKey(a.pw,au.pw)}catch{return formFail(where==='db'?'e_login':'e_loginL')}await enter(a.id,raw,au.keep);au={keep:true};ready()}),
  doforgot:()=>authDo(async()=>{if(!okMail(mail(au.email)))return err('au-email','e_mail');if(!cleanCode(au.rc))return err('au-rc','e_code');if((au.pw||'').length<8)return err('au-pw','e_pw');const a=byMail(au.email);let raw;try{raw=await unwrapKey(a.rec,cleanCode(au.rc))}catch{return formFail('e_rec')}await base.put('acct-'+a.id,{...clone(a),pw:await wrapKey(raw,au.pw)});await enter(a.id,raw,au.keep);au={keep:true};ready();toast(t('pwSet'))}),
  install:()=>MT.doInstall(),allow:()=>MT.allow(),pickback:()=>$('#backfile').click(),
- backup:async()=>{if(!await settled())return toast(t('toastFail'));const o={app:'meditrack',version:1,docs:{}};for(const k in RAW)if(k==='acct-'+me.acct||k.startsWith(`d-${me.acct}-`))o.docs[k]=RAW[k];
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));a.download=`meditrack-backup-${today()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9e3);toast(t('backupOk'))},
+ backup:async()=>{if(!await settled())return toast(t('toastFail'));const o={app:'meditrack',version:1,docs:{}},file=`meditrack-backup-${today()}.json`;for(const k in RAW)if(k==='acct-'+me.acct||k.startsWith(`d-${me.acct}-`))o.docs[k]=RAW[k];
+  if(window.MT?.saveFile)return MT.saveFile(file,JSON.stringify(o)).catch(()=>{});
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));a.download=file;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9e3);toast(t('backupOk'))},
  copycode:()=>copy(au.code||form?.code||''),
  recodeok:async()=>{clearErr();const a=RAW['acct-'+me.acct],f=form,b=$('#dlg .b');b.disabled=true;let raw;try{raw=await unwrapKey(a.pw,f['rc-pw']||'')}catch{b.disabled=false;return err('rc-pw','e_wrong')}const code=newCode();try{await base.put('acct-'+a.id,{...clone(a),rec:await wrapKey(raw,cleanCode(code))})}catch{b.disabled=false;return err('rc-pw','toastFail')}if(form===f){form={code};draw()}},
  sample:()=>{sample();go('today')},own:()=>{const s=clone(set());leave(s);ui.ob='signup';render(true)}
@@ -491,7 +504,7 @@ function sample(){
 function ready(){const S=D.state;mode='real';if(!S||!S.ready){if(!S){D.state=clone(pre);save('state')}ui.ob=2;return render(true)}
   S.set={...DEF.set,...S.set};ui.ob=0;const h=location.hash.slice(1);if(['medicines','history','family','preferences'].includes(h))ui.page=h;
   const k=kept;kept=null;if(k&&!k.sample){Object.assign(ui,k.ui);if(k.sheet&&k.form){render();open(k.sheet.name,k.sheet.arg,k.form)}}
-  render(true);lastMin='';tick()}
+  render(true);lastMin='';tick();if(window.MT?.native)answer()}
 let kept=null;
 // Storage has answered: resume the session if there is one, otherwise show the way in.
 async function begin(){const c=await session.get();
