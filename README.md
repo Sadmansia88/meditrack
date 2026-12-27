@@ -1,0 +1,37 @@
+# MediTrack
+
+A medicine tracker in English and Bangla: dose schedule, reminders, stock and refills, adherence history, and medicines for family members.
+
+It is plain HTML, CSS and JavaScript. There is no build step and no server.
+
+## Run it
+
+```bash
+python3 -m http.server 8000
+```
+
+Open http://localhost:8000. To host it, serve these files over **https**; accounts need a secure page (`localhost` also works).
+
+## Files
+
+| File | What it holds |
+| --- | --- |
+| `index.html` | Page shell and styles |
+| `app.js` | Accounts, storage, schedule engine, reminders, screens |
+| `strings.js` | Every visible string, as `key: [English, Bangla]` |
+
+## Accounts
+
+- Sign up, log in, log out, and reset a forgotten password with a recovery code.
+- Each account's data is encrypted (AES-GCM) with a key unlocked by the password (PBKDF2). The password and recovery code are never stored.
+- When you host it yourself, accounts and data live in the browser's `localStorage`. **An account does not open on another device or browser.** Clearing browser data deletes it.
+- Losing both the password and the recovery code means the data can't be recovered.
+- Emails are not verified and nothing is emailed.
+
+## Limits
+
+- Reminders ring only while the page is open. Don't rely on them for critical doses.
+- Family updates are copied and sent by hand. There is no live sharing.
+- MediTrack keeps records. It does not give medical advice.
+
+Syncing between devices, email verification, live family sharing and locked-phone alerts need a backend and a native app.
