@@ -16,7 +16,9 @@ Open http://localhost:8000. To host it, serve these files over **https**; accoun
 
 ## Install it as an app
 
-Open the hosted page on a phone. On Android, tap **Install MediTrack**. On iPhone, open it in Safari and choose Share, then Add to Home Screen. It then opens from its own icon and works offline.
+**Android:** download [MediTrack.apk](https://github.com/Sadmansia88/meditrack/releases/latest/download/MediTrack.apk) and open it. This version reminds you even when the app is closed.
+
+**Without a download:** open the hosted page on a phone. On Android, tap **Install MediTrack**. On iPhone, open it in Safari and choose Share, then Add to Home Screen. It then opens from its own icon and works offline.
 
 ## Files
 
@@ -28,6 +30,7 @@ Open the hosted page on a phone. On Android, tap **Install MediTrack**. On iPhon
 | `medicines.js` | Common brands to rank first, and Bangla spellings |
 | `tools/build_medicines.py` | Builds `medicines.json` from the dataset |
 | `pwa.js`, `sw.js`, `manifest.webmanifest`, `icons/` | Install, offline use and notifications |
+| `mobile/`, `.github/workflows/android.yml` | Android app, built on GitHub at each push |
 | `strings.js` | Every visible string, as `key: [English, Bangla]` |
 
 ## Accounts
@@ -54,7 +57,7 @@ Typing a name draws a pack with that name on it, and the form (tablet, syrup, in
 
 ## Limits
 
-- Reminders ring only while the app is open or still running in the background. Don't rely on them for critical doses.
+- In the browser version, reminders ring only while the app is open or still running in the background. The Android app reminds you when closed, for two weeks after you last opened it. Don't rely on them for critical doses.
 - Family updates are copied and sent by hand. There is no live sharing.
 - MediTrack keeps records. It does not give medical advice.
 
